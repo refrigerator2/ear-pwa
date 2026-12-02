@@ -26,6 +26,7 @@
     color-scheme: light;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
   body {
     font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
@@ -81,6 +82,89 @@
   .result.doctor { background: var(--doc-bg);    color: var(--doc-fg); }
   .result.retake { background: var(--retake-bg); color: var(--retake-fg); }
 
+  .result-cta {
+    margin-top: 14px; width: 100%; min-height: 46px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border-radius: 12px; border: none; padding: 0 16px;
+    font-size: 0.96rem; font-weight: 600; color: #fff;
+    transition: opacity .15s;
+  }
+  .result.doctor .result-cta { background: var(--doc-fg); }
+  .result.watch  .result-cta { background: var(--watch-fg); }
+  .result-cta:hover { opacity: 0.92; }
+  .result-cta .ico, .mail-sent-head .ico { width: 19px; height: 19px; flex: none; }
+
+  .mail-card {
+    margin-top: 14px; padding: 18px; border-radius: 16px;
+    background: #fff; border: 1px solid var(--line);
+    box-shadow: 0 2px 10px rgba(18, 34, 43, 0.05);
+  }
+  .mail-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .mail-head h3 { margin: 0; font-size: 1.08rem; line-height: 1.25; }
+  .mail-close {
+    min-height: 36px; width: 36px; padding: 0; border-radius: 10px;
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    font-size: 1.35rem; line-height: 1; font-weight: 500;
+    display: grid; place-items: center; flex: none;
+  }
+  .mail-close:hover { background: var(--bg); color: var(--ink); }
+
+  .attachment {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; margin-bottom: 14px;
+    border-radius: 12px; background: var(--bg); border: 1px solid var(--line);
+  }
+  .attachment img {
+    width: 44px; height: 44px; border-radius: 10px;
+    object-fit: cover; background: #000; flex: none;
+  }
+  .attachment-meta { min-width: 0; }
+  .attachment-name {
+    font-size: 0.9rem; font-weight: 600; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .attachment-sub { font-size: 0.8rem; color: var(--muted); }
+
+  .field { display: grid; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+  .field input, .field textarea {
+    width: 100%; font: inherit; font-size: 16px; line-height: 1.4;
+    color: var(--ink); background: #fff;
+    border: 1.5px solid var(--line); border-radius: 11px;
+    padding: 10px 12px; transition: border-color .15s, box-shadow .15s;
+  }
+  .field textarea { resize: vertical; min-height: 136px; }
+  .field input:focus, .field textarea:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(14, 90, 102, 0.16);
+  }
+  .field input[aria-invalid="true"], .field textarea[aria-invalid="true"] {
+    border-color: var(--doc-fg);
+  }
+  .field-err { font-size: 0.82rem; color: var(--doc-fg); min-height: 0; }
+  .field-err:empty { display: none; }
+
+  .mail-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 16px; }
+  .mail-actions button { min-height: 48px; }
+
+  .mail-sent {
+    border-radius: 12px; padding: 14px 16px;
+    background: var(--ok-bg); color: var(--ok-fg);
+  }
+  .mail-sent-head {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 1.04rem; margin-bottom: 6px;
+  }
+  .mail-sent p { margin: 0; font-size: 0.94rem; }
+  .mail-sent .mail-sent-note { margin-top: 8px; font-size: 0.82rem; opacity: 0.82; }
+  .mail-again {
+    margin-top: 14px; width: 100%; min-height: 44px;
+    background: #fff; border-color: var(--ok-fg); color: var(--ok-fg);
+  }
+
   details { margin-top: 14px; }
   summary { cursor: pointer; color: var(--muted); font-size: 0.92rem; padding: 6px 0; }
   .bars { display: grid; gap: 8px; margin-top: 8px; }
@@ -113,6 +197,72 @@
   <section class="result" id="result" aria-live="polite">
     <h2 id="rTitle"></h2>
     <p id="rText"></p>
+    <button type="button" class="result-cta" id="btnOpenMail" hidden>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Send photo to a doctor</span>
+    </button>
+  </section>
+
+  <section class="mail-card" id="mailCard" hidden aria-labelledby="mailCardTitle">
+    <div class="mail-head">
+      <h3 id="mailCardTitle">Send photo to a doctor</h3>
+      <button type="button" class="mail-close" id="btnCloseMail" aria-label="Close email form">&times;</button>
+    </div>
+
+    <form id="mailForm" novalidate>
+      <div class="attachment">
+        <img id="mailThumb" alt="Attached ear photo preview">
+        <div class="attachment-meta">
+          <div class="attachment-name" id="mailFileName">ear-photo.jpg</div>
+          <div class="attachment-sub" id="mailFileSub">Photo attached</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="mailFrom">Your email</label>
+        <input type="email" id="mailFrom" name="from" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+        <div class="field-err" id="errFrom" aria-live="polite"></div>
+      </div>
+
+      <div class="field">
+        <label for="mailTo">Doctor's email</label>
+        <input type="email" id="mailTo" name="to" autocomplete="email" inputmode="email" placeholder="doctor@clinic.com" required>
+        <div class="field-err" id="errTo" aria-live="polite"></div>
+      </div>
+
+      <div class="field">
+        <label for="mailSubject">Subject</label>
+        <input type="text" id="mailSubject" name="subject" required>
+        <div class="field-err" id="errSubject" aria-live="polite"></div>
+      </div>
+
+      <div class="field">
+        <label for="mailContent">Content</label>
+        <textarea id="mailContent" name="content" rows="6" required></textarea>
+        <div class="field-err" id="errContent" aria-live="polite"></div>
+      </div>
+
+      <div class="mail-actions">
+        <button type="submit" class="primary" id="btnSendMail">Send</button>
+        <button type="button" class="secondary" id="btnCancelMail">Cancel</button>
+      </div>
+    </form>
+
+    <div class="mail-sent" id="mailSent" hidden role="status" aria-live="polite">
+      <div class="mail-sent-head">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M8 12.5l2.7 2.7L16.5 9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <strong>Email sent</strong>
+      </div>
+      <p id="mailSentText"></p>
+      <p class="mail-sent-note">Prototype simulation — no real email was transmitted.</p>
+      <button type="button" class="secondary mail-again" id="btnSendAgain">Send another email</button>
+    </div>
   </section>
 
   <details id="details" hidden>

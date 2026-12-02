@@ -13,13 +13,30 @@ const LABELS = {
 const NORMAL_THRESHOLD = 0.6; // "no signs" is only said when Normal wins with at least this confidence
 const SIZE = 224;
 const CROP = 0.7;             // training used the central 350 of 500 px
+const DEFAULT_EMAIL_SUBJECT = 'Ear photo for review';
+const DEFAULT_EMAIL_CONTENT =
+  'Hello Doctor,\n\n' +
+  'I took an otoscope photo of my ear using the Ear Check app, and it suggested having a doctor take a look. The photo is attached to this email.\n\n' +
+  'Could you please review it and let me know if I should schedule an appointment?\n\n' +
+  'Thank you.';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SIMULATED_SEND_MS = 650;
 
 const $ = (id) => document.getElementById(id);
 const ring = $('ring'), view = $('view'), statusEl = $('status');
 const btnCamera = $('btnCamera'), btnLibrary = $('btnLibrary');
 const resultEl = $('result'), details = $('details'), bars = $('bars');
+const btnOpenMail = $('btnOpenMail'), mailCard = $('mailCard'), mailForm = $('mailForm');
+const btnCloseMail = $('btnCloseMail'), btnCancelMail = $('btnCancelMail');
+const btnSendMail = $('btnSendMail'), btnSendAgain = $('btnSendAgain');
+const mailThumb = $('mailThumb'), mailFileName = $('mailFileName'), mailFileSub = $('mailFileSub');
+const mailFrom = $('mailFrom'), mailTo = $('mailTo'), mailSubject = $('mailSubject'), mailContent = $('mailContent');
+const errFrom = $('errFrom'), errTo = $('errTo'), errSubject = $('errSubject'), errContent = $('errContent');
+const mailSent = $('mailSent'), mailSentText = $('mailSentText');
 
 let session = null;
+let currentPhoto = null;
+let sendTimer = null;
 
 function setStatus(text, isError) {
   statusEl.textContent = text;
@@ -88,11 +105,94 @@ function toTensor(canvas) {
   return new ort.Tensor('float32', f, [1, SIZE, SIZE, 3]);
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return 'Photo attached';
+  if (bytes < 1024) return bytes + ' B · Attached';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB · Attached';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB · Attached';
+}
+
+function setFieldError(input, errEl, message) {
+  errEl.textContent = message || '';
+  input.setAttribute('aria-invalid', message ? 'true' : 'false');
+}
+
+function clearMailErrors() {
+  setFieldError(mailFrom, errFrom, '');
+  setFieldError(mailTo, errTo, '');
+  setFieldError(mailSubject, errSubject, '');
+  setFieldError(mailContent, errContent, '');
+}
+
+function setMailBusy(busy) {
+  btnSendMail.disabled = busy;
+  btnSendMail.textContent = busy ? 'Sending…' : 'Send';
+  btnSendMail.setAttribute('aria-busy', busy ? 'true' : 'false');
+  mailFrom.disabled = mailTo.disabled = mailSubject.disabled = mailContent.disabled = busy;
+}
+
+function resetMailUI() {
+  if (sendTimer) {
+    clearTimeout(sendTimer);
+    sendTimer = null;
+  }
+  setMailBusy(false);
+  clearMailErrors();
+  mailFrom.value = '';
+  mailTo.value = '';
+  mailSubject.value = DEFAULT_EMAIL_SUBJECT;
+  mailContent.value = DEFAULT_EMAIL_CONTENT;
+  mailForm.hidden = false;
+  mailSent.hidden = true;
+  mailCard.hidden = true;
+  btnOpenMail.hidden = true;
+}
+
+function openMailForm() {
+  if (sendTimer) {
+    clearTimeout(sendTimer);
+    sendTimer = null;
+  }
+  setMailBusy(false);
+  clearMailErrors();
+  if (!mailSubject.value.trim()) mailSubject.value = DEFAULT_EMAIL_SUBJECT;
+  if (!mailContent.value.trim()) mailContent.value = DEFAULT_EMAIL_CONTENT;
+  mailForm.hidden = false;
+  mailSent.hidden = true;
+  mailCard.hidden = false;
+  btnOpenMail.hidden = true;
+  mailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  (mailFrom.value.trim() ? mailTo : mailFrom).focus();
+}
+
+function closeMailForm() {
+  if (sendTimer) {
+    clearTimeout(sendTimer);
+    sendTimer = null;
+  }
+  setMailBusy(false);
+  mailCard.hidden = true;
+  if (resultEl.classList.contains('doctor') || resultEl.classList.contains('watch')) {
+    btnOpenMail.hidden = false;
+  }
+}
+
 function render(probs) {
   const v = verdict(probs);
   resultEl.className = 'result show ' + v.level;
   $('rTitle').textContent = v.title;
   $('rText').textContent = v.text;
+
+  const shouldOfferEmail = v.level === 'doctor' || v.level === 'watch';
+  if (shouldOfferEmail && currentPhoto) {
+    mailThumb.src = currentPhoto.thumbUrl;
+    mailFileName.textContent = currentPhoto.name;
+    mailFileSub.textContent = formatBytes(currentPhoto.size);
+    btnOpenMail.hidden = false;
+  } else {
+    btnOpenMail.hidden = true;
+    mailCard.hidden = true;
+  }
 
   const order = CLASSES.map((_, i) => i).sort((a, b) => probs[b] - probs[a]);
   bars.innerHTML = '';
@@ -119,6 +219,8 @@ function render(probs) {
 
 async function analyse(file) {
   if (!file || !session) return;
+  currentPhoto = null;
+  resetMailUI();
   resultEl.className = 'result';
   details.hidden = true;
   details.open = false;
@@ -135,6 +237,11 @@ async function analyse(file) {
     const canvas = toInputCanvas(img);
     view.getContext('2d').drawImage(canvas, 0, 0);
     ring.classList.add('has-photo');
+    currentPhoto = {
+      name: file.name || 'ear-photo.jpg',
+      size: file.size || 0,
+      thumbUrl: canvas.toDataURL('image/jpeg', 0.85)
+    };
 
     const feeds = {};
     feeds[session.inputNames[0]] = toTensor(canvas);
@@ -178,4 +285,64 @@ for (const id of ['inCamera', 'inLibrary']) {
   });
 }
 
+btnOpenMail.addEventListener('click', openMailForm);
+btnCloseMail.addEventListener('click', closeMailForm);
+btnCancelMail.addEventListener('click', closeMailForm);
+btnSendAgain.addEventListener('click', () => {
+  clearMailErrors();
+  mailSent.hidden = true;
+  mailForm.hidden = false;
+  mailTo.focus();
+  mailTo.select();
+});
+
+for (const [input, errEl] of [
+  [mailFrom, errFrom],
+  [mailTo, errTo],
+  [mailSubject, errSubject],
+  [mailContent, errContent]
+]) {
+  input.addEventListener('input', () => {
+    if (errEl.textContent) setFieldError(input, errEl, '');
+  });
+}
+
+mailForm.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  if (sendTimer) return;
+
+  const from = mailFrom.value.trim();
+  const to = mailTo.value.trim();
+  const subject = mailSubject.value.trim();
+  const content = mailContent.value.trim();
+
+  let firstInvalid = null;
+  const check = (input, errEl, msg) => {
+    setFieldError(input, errEl, msg);
+    if (msg && !firstInvalid) firstInvalid = input;
+  };
+
+  check(mailFrom, errFrom, !from ? 'Enter your email address.' : (!EMAIL_RE.test(from) ? 'Enter a valid email address.' : ''));
+  check(mailTo, errTo, !to ? "Enter the doctor's email address." : (!EMAIL_RE.test(to) ? 'Enter a valid email address.' : ''));
+  check(mailSubject, errSubject, !subject ? 'Enter a subject.' : '');
+  check(mailContent, errContent, !content ? 'Enter message content.' : '');
+
+  if (firstInvalid) {
+    firstInvalid.focus();
+    return;
+  }
+
+  setMailBusy(true);
+  sendTimer = setTimeout(() => {
+    sendTimer = null;
+    setMailBusy(false);
+    mailForm.hidden = true;
+    mailSentText.textContent =
+      `Your ear photo (${currentPhoto ? currentPhoto.name : 'ear-photo.jpg'}) and message "${subject}" were sent to ${to} from ${from}.`;
+    mailSent.hidden = false;
+    mailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, SIMULATED_SEND_MS);
+});
+
+resetMailUI();
 init();

@@ -1,5 +1,5 @@
 // Bump CACHE whenever any file changes, otherwise phones keep serving the old copy.
-const CACHE = 'ear-check-v2';
+const CACHE = 'ear-check-v3';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
