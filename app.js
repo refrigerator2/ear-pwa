@@ -30,8 +30,8 @@ const btnOpenMail = $('btnOpenMail'), mailCard = $('mailCard'), mailForm = $('ma
 const btnCloseMail = $('btnCloseMail'), btnCancelMail = $('btnCancelMail');
 const btnSendMail = $('btnSendMail'), btnSendAgain = $('btnSendAgain');
 const mailThumb = $('mailThumb'), mailFileName = $('mailFileName'), mailFileSub = $('mailFileSub');
-const mailFrom = $('mailFrom'), mailTo = $('mailTo'), mailSubject = $('mailSubject'), mailContent = $('mailContent');
-const errFrom = $('errFrom'), errTo = $('errTo'), errSubject = $('errSubject'), errContent = $('errContent');
+const mailTo = $('mailTo'), mailSubject = $('mailSubject'), mailContent = $('mailContent');
+const errTo = $('errTo'), errSubject = $('errSubject'), errContent = $('errContent');
 const mailSent = $('mailSent'), mailSentText = $('mailSentText');
 
 let session = null;
@@ -118,7 +118,6 @@ function setFieldError(input, errEl, message) {
 }
 
 function clearMailErrors() {
-  setFieldError(mailFrom, errFrom, '');
   setFieldError(mailTo, errTo, '');
   setFieldError(mailSubject, errSubject, '');
   setFieldError(mailContent, errContent, '');
@@ -128,7 +127,7 @@ function setMailBusy(busy) {
   btnSendMail.disabled = busy;
   btnSendMail.textContent = busy ? 'Sending…' : 'Send';
   btnSendMail.setAttribute('aria-busy', busy ? 'true' : 'false');
-  mailFrom.disabled = mailTo.disabled = mailSubject.disabled = mailContent.disabled = busy;
+  mailTo.disabled = mailSubject.disabled = mailContent.disabled = busy;
 }
 
 function resetMailUI() {
@@ -138,7 +137,6 @@ function resetMailUI() {
   }
   setMailBusy(false);
   clearMailErrors();
-  mailFrom.value = '';
   mailTo.value = '';
   mailSubject.value = DEFAULT_EMAIL_SUBJECT;
   mailContent.value = DEFAULT_EMAIL_CONTENT;
@@ -162,7 +160,7 @@ function openMailForm() {
   mailCard.hidden = false;
   btnOpenMail.hidden = true;
   mailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  (mailFrom.value.trim() ? mailTo : mailFrom).focus();
+  mailTo.focus();
 }
 
 function closeMailForm() {
@@ -297,7 +295,6 @@ btnSendAgain.addEventListener('click', () => {
 });
 
 for (const [input, errEl] of [
-  [mailFrom, errFrom],
   [mailTo, errTo],
   [mailSubject, errSubject],
   [mailContent, errContent]
@@ -311,7 +308,6 @@ mailForm.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (sendTimer) return;
 
-  const from = mailFrom.value.trim();
   const to = mailTo.value.trim();
   const subject = mailSubject.value.trim();
   const content = mailContent.value.trim();
@@ -322,7 +318,6 @@ mailForm.addEventListener('submit', (ev) => {
     if (msg && !firstInvalid) firstInvalid = input;
   };
 
-  check(mailFrom, errFrom, !from ? 'Enter your email address.' : (!EMAIL_RE.test(from) ? 'Enter a valid email address.' : ''));
   check(mailTo, errTo, !to ? "Enter the doctor's email address." : (!EMAIL_RE.test(to) ? 'Enter a valid email address.' : ''));
   check(mailSubject, errSubject, !subject ? 'Enter a subject.' : '');
   check(mailContent, errContent, !content ? 'Enter message content.' : '');
@@ -338,7 +333,7 @@ mailForm.addEventListener('submit', (ev) => {
     setMailBusy(false);
     mailForm.hidden = true;
     mailSentText.textContent =
-      `Your ear photo (${currentPhoto ? currentPhoto.name : 'ear-photo.jpg'}) and message "${subject}" were sent to ${to} from ${from}.`;
+      `Your ear photo (${currentPhoto ? currentPhoto.name : 'ear-photo.jpg'}) and message "${subject}" were sent to ${to}.`;
     mailSent.hidden = false;
     mailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, SIMULATED_SEND_MS);
